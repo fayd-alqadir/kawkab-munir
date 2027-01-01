@@ -90,7 +90,7 @@ async function loadHadiths() {
 async function loadTahqiq() {
   if (!state.meta.t_iv) return;
   try {
-    const ct = new Uint8Array(await (await fetch('t0.enc')).arrayBuffer());
+    const ct = new Uint8Array(await (await fetch('t0.enc?v=' + (state.meta.t_count || 0))).arrayBuffer());
     const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64uToBytes(state.meta.t_iv) }, state.key, ct);
     const data = JSON.parse(await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
     state.th = data.t.map((r) => ({ ...r, k: normAr(r.x) }));
