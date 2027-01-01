@@ -30,6 +30,7 @@
     <span id="progress" class="progress">تم: ٠/١٧٩</span>
   </header>
   <div class="modes">
+    <label class="slider">المصدر <select id="src"><option value="n">نسخة جامعة الإمام (مصوّرة عن عارف حكمت)</option><option value="m">نسخة المدينة (للمقابلة فقط)</option></select></label>
     <button data-mode="asl" type="button" class="on">الأصل</button>
     <button data-mode="hasan" type="button">تحسين</button>
     <button data-mode="ataba" type="button">عتبة</button>
@@ -59,6 +60,11 @@
       <input id="q" type="search" placeholder="اكتب كلمة من طرف الحديث" autocomplete="off">
       <p id="qinfo" class="hint"></p>
       <ol id="results" class="results"></ol>
+      <h3>النص المحقَّق</h3>
+      <input id="tq" type="search" placeholder="كلمة في النص المحقَّق" autocomplete="off">
+      <p id="tqinfo" class="hint"></p>
+      <ol id="tresults" class="results"></ol>
+      <article id="tview" class="tview" hidden></article>
       <h3 id="listH">ملاحظات هذه اللقطة (٠)</h3>
       <ol id="list"></ol>
     </aside>
