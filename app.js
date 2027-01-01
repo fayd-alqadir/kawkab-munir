@@ -756,7 +756,10 @@ async function show() {
     ? `غير المحققة: ${FA(uv.length)} من ${FA(state.leaves)}`
     : `تم: ${FA(state.done.length)}/${FA(state.leaves)}`;
   el('zoomLbl').textContent = `${FA(Math.round(state.zoom * 100))}٪`;
-  el('progress').textContent = `تم: ${FA(state.done.length)}/${FA(state.leaves)}`;
+  { const uv = unverifiedLeaves();
+    el('progress').textContent = state.onlyUnverified
+      ? `غير المحققة: ${FA(uv.length)} من ${FA(state.leaves)}`
+      : `تم: ${FA(state.done.length)}/${FA(state.leaves)}`; }
   el('marks').textContent = `ملاحظات: ${FA(state.marks.length)}`;
   el('stage').style.transform = `scale(${state.zoom})`;
   el('stage').style.filter = '';
