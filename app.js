@@ -355,14 +355,106 @@ ${rows || '<p>لا يوجد نقل بعد.</p>'}
 </body></html>`;
 }
 
+
+/* ---- كاتب .docx حقيقي (بدون مكتبات): OOXML داخل ZIP غير مضغوط ---- */
+let _CRC = null;
+function crc32(u8) {
+  if (!_CRC) { _CRC = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; _CRC[i] = c >>> 0; } }
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < u8.length; i++) c = _CRC[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function zipStore(files) {
+  const te = new TextEncoder(), parts = [], central = [];
+  let offset = 0;
+  for (const f of files) {
+    const nb = te.encode(f.name);
+    const data = typeof f.data === 'string' ? te.encode(f.data) : f.data;
+    const crc = crc32(data);
+    const lh = new Uint8Array(30 + nb.length), dv = new DataView(lh.buffer);
+    dv.setUint32(0, 0x04034b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 0x0800, true);
+    dv.setUint32(14, crc, true); dv.setUint32(18, data.length, true); dv.setUint32(22, data.length, true);
+    dv.setUint16(26, nb.length, true);
+    lh.set(nb, 30);
+    parts.push(lh, data);
+    const ch = new Uint8Array(46 + nb.length), cv = new DataView(ch.buffer);
+    cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint32(16, crc, true); cv.setUint32(20, data.length, true); cv.setUint32(24, data.length, true);
+    cv.setUint16(28, nb.length, true); cv.setUint32(42, offset, true);
+    ch.set(nb, 46);
+    central.push(ch);
+    offset += lh.length + data.length;
+  }
+  let cdSize = 0; for (const c of central) cdSize += c.length;
+  const end = new Uint8Array(22), ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
+  ev.setUint32(12, cdSize, true); ev.setUint32(16, offset, true);
+  const all = [...parts, ...central, end];
+  let total = 0; for (const p of all) total += p.length;
+  const out = new Uint8Array(total); let p = 0;
+  for (const a of all) { out.set(a, p); p += a.length; }
+  return out;
+}
+function xesc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function wPara(text, o) {
+  o = o || {};
+  const sz = o.size || 28, font = o.font || 'Traditional Arabic', b = o.bold ? '<w:b/>' : '';
+  const jc = o.align ? `<w:jc w:val="${o.align}"/>` : '';
+  const sp = o.space ? `<w:spacing w:before="${o.space}" w:after="${o.space}" w:line="360" w:lineRule="auto"/>` : '';
+  const runs = String(text).split('\n').map((t) => `<w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${font}"/><w:rtl/><w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>${b}</w:rPr><w:t xml:space="preserve">${xesc(t)}</w:t></w:r>`).join('<w:r><w:br/></w:r>');
+  return `<w:p><w:pPr><w:bidi/>${jc}${sp}<w:rPr><w:rtl/><w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/></w:rPr></w:pPr>${runs}</w:p>`;
+}
+function buildDocx(pages, title, subtitle) {
+  let body = wPara(title, { size: 40, bold: true, align: 'center', space: 120 });
+  if (subtitle) body += wPara(subtitle, { size: 24, align: 'center', space: 60 });
+  for (const pg of pages) {
+    body += wPara(pg.heading, { size: 30, bold: true, space: 200 });
+    for (const ln of pg.lines) body += wPara(ln, { size: 28, space: 40 });
+  }
+  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}
+<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="709" w:footer="709" w:gutter="0"/><w:bidi/><w:cols w:space="708"/><w:docGrid w:linePitch="360"/></w:sectPr></w:body></w:document>`;
+  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Traditional Arabic" w:hAnsi="Traditional Arabic" w:cs="Traditional Arabic"/><w:sz w:val="28"/><w:szCs w:val="28"/><w:lang w:bidi="ar-SA"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:bidi/><w:spacing w:line="360" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style></w:styles>`;
+  const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`;
+  const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`;
+  const docRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+  const core = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${xesc(title)}</dc:title><dc:creator>Tahqiq al-Turath</dc:creator></cp:coreProperties>`;
+  return zipStore([
+    { name: '[Content_Types].xml', data: contentTypes },
+    { name: '_rels/.rels', data: rels },
+    { name: 'word/document.xml', data: documentXml },
+    { name: 'word/styles.xml', data: stylesXml },
+    { name: 'word/_rels/document.xml.rels', data: docRels },
+    { name: 'docProps/core.xml', data: core }
+  ]);
+}
+function exportPages() {
+  const all = {};
+  for (let n = 1; n <= (state.leaves || 0); n++) { const t = leafFinalText(n); if (t && t.trim()) all[n] = t; }
+  return Object.keys(all).map(Number).sort((a, b) => a - b).map((n) => ({
+    n,
+    heading: `الورقة ${FA(n)}` + (ST_LABEL[leafStatus(n)] ? ` — ${ST_LABEL[leafStatus(n)]}` : ''),
+    lines: String(all[n]).split('\n').map((x) => x.trim()).filter(Boolean)
+  }));
+}
+
 function exportWord() {
-  const html = buildExportHtml();
-  const blob = new Blob(['\ufeff', html], { type: 'application/msword;charset=utf-8' });
+  const pages = exportPages();
+  if (!pages.length) { alert('مفيش نص محفوظ بعد. اكتب سطرًا واحدًا على الأقل ثم صدّر.'); return; }
+  const u8 = buildDocx(pages, 'الكوكب المنير بشرح الجامع الصغير — العلقمي (ت ٩٦٩هـ)',
+    'نقل من نسخة جامعة الإمام محمد بن سعود الإسلامية (مصوّرة عن مكتبة عارف حكمت) — تحقيق التراث');
+  const blob = new Blob([u8], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'نقل-المخطوط.doc';
+  a.download = 'نقل-الكوكب-المنير.docx';
   document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  setTimeout(() => URL.revokeObjectURL(a.href), 8000);
 }
 
 function exportPdf() {
