@@ -17,5 +17,14 @@
   100508
  ],
  "h_iv": "B9+oPjQPhvbjBss7",
- "h_count": 9964
+ "h_count": 9964,
+ "n_iv": "l5WCHW9ZQAnvNdnV",
+ "n_chunkSize": 20971520,
+ "n_plainSize": 18499856,
+ "n_leaves": 60,
+ "n_chunks": [
+  18499872
+ ],
+ "t_iv": "5rxdjw60nAVYISrQ",
+ "t_count": 212
 }
