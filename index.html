@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0d6b5f">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <div id="lock" class="lock">
@@ -32,11 +32,33 @@
   <div class="modes">
     <label class="slider">المصدر <select id="src"><option value="n">نسخة جامعة الإمام (مصوّرة عن عارف حكمت)</option><option value="m">نسخة المدينة (للمقابلة فقط)</option></select></label>
     <button data-mode="asl" type="button" class="on">الأصل</button>
-    <button data-mode="hasan" type="button">تحسين</button>
-    <button data-mode="ataba" type="button">عتبة</button>
+    <button data-mode="hasan" type="button">حبر باهت</button>
+    <button data-mode="ataba" type="button">ورق داكن</button>
     <button id="done" type="button">تمّت هذه الورقة</button>
-    <label class="slider">سطوع <input id="bright" type="range" min="60" max="180" value="100"></label>
-    <label class="slider">تباين <input id="contrast" type="range" min="60" max="220" value="100"></label>
+    <button id="cmp" type="button" class="ghost">مقارنة (اضغط باستمرار)</button>
+    <details id="aidsPanel" class="aids">
+      <summary>مساعدات العرض</summary>
+      <div class="aidsGrid">
+        <label>القناة الحمراء <input id="aRed" type="range" min="0" max="100" value="0"><span id="aRedV">٠</span></label>
+        <label>مساواة الهيستوجرام <input id="aEq" type="range" min="0" max="100" value="0"><span id="aEqV">٠</span></label>
+        <label>إزالة الخلفية <input id="aFlat" type="range" min="0" max="100" value="0"><span id="aFlatV">٠</span></label>
+        <label>عتبة (أبيض وأسود) <input id="aBin" type="range" min="0" max="100" value="0"><span id="aBinV">٠</span></label>
+        <label>تقوية الحدود <input id="aSharp" type="range" min="0" max="100" value="0"><span id="aSharpV">٠</span></label>
+        <label>سطوع <input id="aBright" type="range" min="40" max="200" value="100"><span id="aBrightV">١٠٠</span></label>
+        <label>تباين <input id="aContrast" type="range" min="40" max="250" value="100"><span id="aContrastV">١٠٠</span></label>
+        <label>جاما <input id="aGamma" type="range" min="30" max="250" value="100"><span id="aGammaV">١٠٠</span></label>
+        <label class="chk"><input id="aInv" type="checkbox"> عكس الألوان (نيجاتيف)</label>
+      </div>
+      <div class="aidsRow">
+        <button data-preset="asl" type="button" class="ghost">إعادة ضبط</button>
+        <button data-preset="faded" type="button" class="ghost">حبر باهت</button>
+        <button data-preset="dark" type="button" class="ghost">ورق داكن</button>
+        <button data-preset="clean" type="button" class="ghost">نص نقي</button>
+        <button id="aAll" type="button" class="ghost">طبّق على كل الأوراق</button>
+      </div>
+      <p class="hint">المعالجة كلها على جهازك داخل المتصفح، مفيش رفع للسيرفر. الإعدادات بتتحفظ لكل ورقة على حدة، وزرار «طبّق على كل الأوراق» يخليها الافتراضي للباقي.<br>
+      تنبيه أمين: التصوير بالأشعة تحت الحمراء الحقيقية مش ممكن من صورة عادية؛ «القناة الحمراء» أقرب بديل عملي وهي أفضل ما في المتناول لإظهار الحبر الباهت تحت السواد.</p>
+    </details>
   </div>
   <main class="split">
     <section class="pane">
@@ -70,6 +92,6 @@
     </aside>
   </main>
 </div>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
