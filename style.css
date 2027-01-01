@@ -143,3 +143,8 @@ select{font:inherit;padding:2px 4px}
 body.page-mode .split{grid-template-columns:1.3fr 1fr}
 body.page-mode .trBig{min-height:56vh;font-size:22px}
 @media (max-width:900px){ body.page-mode .split{display:flex;flex-direction:column} body.page-mode .trBig{min-height:40vh} }
+
+/* تغليب على #tr */
+#tr.trBig{min-height:44vh;line-height:2.1;resize:vertical;padding:10px 12px}
+body.page-mode #tr.trBig{min-height:58vh}
+@media (max-width:900px){ #tr.trBig{min-height:36vh} body.page-mode #tr.trBig{min-height:42vh} }
