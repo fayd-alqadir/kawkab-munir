@@ -1,6 +1,6 @@
 {
-  "name": "تحقيق التراث",
-  "short_name": "تحقيق التراث",
+  "name": "Tahqiq al-Turath",
+  "short_name": "Tahqiq al-Turath",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./",
@@ -16,5 +16,6 @@
       "type": "image/svg+xml",
       "purpose": "any"
     }
-  ]
+  ],
+  "description": "Arabic Heritage Textual Criticism — تحقيق التراث"
 }
