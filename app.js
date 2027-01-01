@@ -159,6 +159,33 @@ async function leafUrl(n) {
   return URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
 }
 
+const DEF_AIDS = { red:0, inv:0, eq:0, flat:0, bin:0, sharp:0, bright:100, contrast:100, gamma:100 };
+const LS_AIDS = 'kawkab.aids.v1';
+
+function needsWork(a) {
+  return a.red>0||a.inv||a.eq>0||a.flat>0||a.bin>0||a.sharp>0||a.bright!==100||a.contrast!==100||a.gamma!==100;
+}
+
+function curAids() {
+  const store = state.aidsStore || { g: { ...DEF_AIDS }, p: {} };
+  return (store.p && store.p[state.i + 1]) || store.g || { ...DEF_AIDS };
+}
+
+function saveAids(scope) {
+  if (!state.aidsStore) state.aidsStore = { g: { ...DEF_AIDS }, p: {} };
+  const a = { ...curAids() };
+  if (scope === 'all') state.aidsStore.g = a;
+  state.aidsStore.p[state.i + 1] = a;
+  try { localStorage.setItem(LS_AIDS, JSON.stringify(state.aidsStore)); } catch (e) {}
+  syncAidsUI();
+}
+
+function lutBuild(fn) {
+  const t = new Uint8ClampedArray(256);
+  for (let i = 0; i < 256; i++) t[i] = fn(i);
+  return t;
+}
+
 function paint(canvas, img) {
   const swap = state.rot === 90 || state.rot === 270;
   const w = img.naturalWidth, h = img.naturalHeight;
@@ -170,29 +197,129 @@ function paint(canvas, img) {
   ctx.rotate((state.rot * Math.PI) / 180);
   ctx.drawImage(img, -w / 2, -h / 2);
   ctx.restore();
-  if (state.mode === 'asl') return;
-  const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const px = data.data, W = canvas.width, H = canvas.height;
-  const sw = Math.max(1, Math.round(W / 10)), sh = Math.max(1, Math.round(H / 10));
-  const small = document.createElement('canvas'); small.width = sw; small.height = sh;
-  const sctx = small.getContext('2d');
-  sctx.drawImage(canvas, 0, 0, sw, sh);
-  const sd = sctx.getImageData(0, 0, sw, sh).data;
-  for (let y = 0; y < H; y++) {
-    const sy = Math.min(sh - 1, Math.floor((y * sh) / H));
-    for (let x = 0; x < W; x++) {
-      const sx = Math.min(sw - 1, Math.floor((x * sw) / W));
-      const si = (sy * sw + sx) * 4;
-      const bg = Math.max(45, (sd[si] * 299 + sd[si + 1] * 587 + sd[si + 2] * 114) / 1000);
-      const di = (y * W + x) * 4;
-      const orig = (px[di] * 299 + px[di + 1] * 587 + px[di + 2] * 114) / 1000;
-      const v = Math.min(255, (orig / bg) * 175 * 0.85 + orig * 0.15);
-      let o = v;
-      if (state.mode === 'ataba') o = v > 150 ? 255 : v < 108 ? 0 : v;
-      px[di] = px[di + 1] = px[di + 2] = o; px[di + 3] = 255;
+
+  const a = state.compare ? DEF_AIDS : curAids();
+  if (!needsWork(a)) return;
+
+  const W = canvas.width, H = canvas.height, N = W * H;
+  const data = ctx.getImageData(0, 0, W, H);
+  const px = data.data;
+  const L = new Uint8ClampedArray(N);
+  for (let i = 0, j = 0; i < N; i++, j += 4) L[i] = (px[j] * 299 + px[j + 1] * 587 + px[j + 2] * 114) / 1000;
+
+  if (a.red > 0) {
+    const t = a.red;
+    for (let i = 0, j = 0; i < N; i++, j += 4) L[i] = L[i] * (1 - t) + px[j] * t;
+  }
+
+  let bg = null;
+  if (a.flat > 0 || a.bin > 0) {
+    const sw = Math.max(1, Math.round(W / 12)), sh = Math.max(1, Math.round(H / 12));
+    const small = document.createElement('canvas'); small.width = sw; small.height = sh;
+    const sctx = small.getContext('2d');
+    sctx.drawImage(canvas, 0, 0, sw, sh);
+    const sd = sctx.getImageData(0, 0, sw, sh).data;
+    bg = new Float32Array(N);
+    for (let y = 0; y < H; y++) {
+      const sy = Math.min(sh - 1, Math.floor((y * sh) / H));
+      for (let x = 0; x < W; x++) {
+        const sx = Math.min(sw - 1, Math.floor((x * sw) / W));
+        const si = (sy * sw + sx) * 4;
+        bg[y * W + x] = Math.max(40, (sd[si] * 299 + sd[si + 1] * 587 + sd[si + 2] * 114) / 1000);
+      }
     }
   }
+
+  if (a.flat > 0 && bg) {
+    const t = a.flat;
+    for (let i = 0; i < N; i++) {
+      const v = Math.min(255, (L[i] / bg[i]) * 190);
+      L[i] = L[i] * (1 - t) + v * t;
+    }
+  }
+
+  if (a.eq > 0) {
+    const hist = new Float64Array(256);
+    for (let i = 0; i < N; i++) hist[L[i]]++;
+    const cdf = new Float64Array(256);
+    let acc = 0;
+    for (let i = 0; i < 256; i++) { acc += hist[i]; cdf[i] = acc; }
+    const lut = lutBuild((v) => (cdf[v] / N) * 255);
+    const t = a.eq;
+    for (let i = 0; i < N; i++) L[i] = L[i] * (1 - t) + lut[L[i]] * t;
+  }
+
+  if (a.bright !== 100 || a.contrast !== 100 || a.gamma !== 100) {
+    const b = a.bright / 100, c = a.contrast / 100, g = a.gamma / 100;
+    const lut = lutBuild((v) => {
+      let x = Math.min(255, v * b);
+      x = (x - 128) * c + 128;
+      x = Math.max(0, Math.min(255, x));
+      return 255 * Math.pow(x / 255, 1 / Math.max(0.1, g));
+    });
+    for (let i = 0; i < N; i++) L[i] = lut[L[i]];
+  }
+
+  if (a.sharp > 0) {
+    const blur = new Uint8ClampedArray(N);
+    const sw = Math.max(1, Math.round(W / 6)), sh = Math.max(1, Math.round(H / 6));
+    const small = document.createElement('canvas'); small.width = sw; small.height = sh;
+    const sctx = small.getContext('2d');
+    const tmp = ctx.getImageData(0, 0, W, H);
+    const tc = document.createElement('canvas'); tc.width = W; tc.height = H;
+    tc.getContext('2d').putImageData(tmp, 0, 0);
+    sctx.drawImage(tc, 0, 0, sw, sh);
+    const back = document.createElement('canvas'); back.width = W; back.height = H;
+    const bctx = back.getContext('2d'); bctx.imageSmoothingEnabled = true; bctx.drawImage(small, 0, 0, W, H);
+    const bd = bctx.getImageData(0, 0, W, H).data;
+    for (let i = 0, j = 0; i < N; i++, j += 4) blur[i] = (bd[j] * 299 + bd[j + 1] * 587 + bd[j + 2] * 114) / 1000;
+    const t = a.sharp;
+    for (let i = 0; i < N; i++) L[i] = L[i] + t * (L[i] - blur[i]);
+  }
+
+  if (a.bin > 0 && bg) {
+    const t = a.bin;
+    for (let i = 0; i < N; i++) {
+      const thr = bg[i] * 0.82;
+      const v = L[i] > thr ? 255 : 0;
+      L[i] = L[i] * (1 - t) + v * t;
+    }
+  }
+
+  if (a.inv) for (let i = 0; i < N; i++) L[i] = 255 - L[i];
+
+  for (let i = 0, j = 0; i < N; i++, j += 4) { const v = L[i]; px[j] = px[j + 1] = px[j + 2] = v; px[j + 3] = 255; }
   ctx.putImageData(data, 0, 0);
+}
+
+const PRESETS = {
+  asl:    { ...DEF_AIDS },
+  faded:  { ...DEF_AIDS, red: 0.9, flat: 0.55, sharp: 0.45, bright: 105, contrast: 130, gamma: 90 },
+  dark:   { ...DEF_AIDS, eq: 1, flat: 0.6, bright: 110, contrast: 115 },
+  clean:  { ...DEF_AIDS, flat: 0.7, bin: 0.85, sharp: 0.3 },
+  night:  { ...DEF_AIDS, inv: 1, eq: 0.6, flat: 0.4 }
+};
+
+function applyPreset(name) {
+  const a = { ...(PRESETS[name] || DEF_AIDS) };
+  state.aidsStore = state.aidsStore || { g: { ...DEF_AIDS }, p: {} };
+  state.aidsStore.p[state.i + 1] = a;
+  try { localStorage.setItem(LS_AIDS, JSON.stringify(state.aidsStore)); } catch (e) {}
+  syncAidsUI(); show();
+}
+
+function syncAidsUI() {
+  const a = curAids();
+  const set = (id, v) => { const e = el(id); if (e) { if (e.type === 'checkbox') e.checked = !!v; else e.value = v; const o = el(id + 'V'); if (o) o.textContent = e.type === 'checkbox' ? (v ? 'مفعّل' : 'مطفأ') : FA(Math.round(v)); } };
+  set('aRed', a.red > 0 ? Math.round(a.red * 100) : 0);
+  set('aEq', Math.round(a.eq * 100));
+  set('aFlat', Math.round(a.flat * 100));
+  set('aBin', Math.round(a.bin * 100));
+  set('aSharp', Math.round(a.sharp * 100));
+  set('aBright', a.bright);
+  set('aContrast', a.contrast);
+  set('aGamma', a.gamma);
+  set('aInv', a.inv);
 }
 
 async function show() {
@@ -205,7 +332,7 @@ async function show() {
   el('progress').textContent = `تم: ${FA(state.done.length)}/${FA(state.leaves)}`;
   el('marks').textContent = `ملاحظات: ${FA(state.marks.length)}`;
   el('stage').style.transform = `scale(${state.zoom})`;
-  el('stage').style.filter = `${state.night ? 'invert(1) ' : ''}brightness(${state.bright}%) contrast(${state.contrast}%)`;
+  el('stage').style.filter = '';
   renderList();
 }
 
@@ -257,14 +384,49 @@ function wire() {
   el('zoomIn').onclick = () => { state.zoom = Math.min(4, state.zoom + 0.5); show(); };
   el('zoomOut').onclick = () => { state.zoom = Math.max(1, state.zoom - 0.5); show(); };
   el('rot').onclick = () => { state.rot = (state.rot + 90) % 360; show(); };
-  el('night').onclick = () => { state.night = !state.night; el('night').classList.toggle('on', state.night); show(); };
+  el('night').onclick = () => { state.night = !state.night; el('night').classList.toggle('on', state.night); applyPreset(state.night ? 'night' : 'asl'); };
   document.querySelectorAll('[data-mode]').forEach((b) => {
     b.onclick = () => {
-      state.mode = b.dataset.mode;
+      const map = { asl: 'asl', hasan: 'faded', ataba: 'clean' };
       document.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('on', x === b));
-      show();
+      applyPreset(map[b.dataset.mode] || 'asl');
     };
   });
+  const bindAid = (id, key, scale) => {
+    const e = el(id); if (!e) return;
+    e.oninput = () => {
+      const a = { ...curAids() };
+      if (e.type === 'checkbox') a[key] = e.checked ? 1 : 0;
+      else a[key] = scale ? Number(e.value) / scale : Number(e.value);
+      state.aidsStore = state.aidsStore || { g: { ...DEF_AIDS }, p: {} };
+      state.aidsStore.p[state.i + 1] = a;
+      try { localStorage.setItem(LS_AIDS, JSON.stringify(state.aidsStore)); } catch (err) {}
+      syncAidsUI(); show();
+    };
+  };
+  bindAid('aRed', 'red', 100); bindAid('aEq', 'eq', 100); bindAid('aFlat', 'flat', 100);
+  bindAid('aBin', 'bin', 100); bindAid('aSharp', 'sharp', 100);
+  bindAid('aBright', 'bright', 0); bindAid('aContrast', 'contrast', 0); bindAid('aGamma', 'gamma', 0);
+  bindAid('aInv', 'inv', 0);
+  document.querySelectorAll('[data-preset]').forEach((b) => { b.onclick = () => applyPreset(b.dataset.preset); });
+  const cmp = el('cmp');
+  if (cmp) {
+    const on = (e) => { e.preventDefault(); state.compare = true; show(); };
+    const off = () => { if (state.compare) { state.compare = false; show(); } };
+    cmp.addEventListener('pointerdown', on);
+    cmp.addEventListener('pointerup', off);
+    cmp.addEventListener('pointerleave', off);
+    cmp.addEventListener('pointercancel', off);
+  }
+  const rst = el('aReset');
+  if (rst) rst.onclick = () => {
+    if (state.aidsStore) delete state.aidsStore.p[state.i + 1];
+    try { localStorage.setItem(LS_AIDS, JSON.stringify(state.aidsStore || {})); } catch (e) {}
+    syncAidsUI(); show();
+  };
+  const all = el('aAll');
+  if (all) all.onclick = () => { saveAids('all'); };
+
   el('done').onclick = () => {
     const n = state.i + 1;
     state.done = state.done.includes(n) ? state.done.filter((x) => x !== n) : [...state.done, n];
@@ -292,10 +454,14 @@ function wire() {
     try { await readIndex(); } catch (err) { el('count').textContent = '—'; return; }
     show();
   };
-  el('bright').value = String(state.bright);
-  el('contrast').value = String(state.contrast);
-  el('bright').oninput = (e) => { state.bright = Number(e.target.value); show(); saveView(); };
-  el('contrast').oninput = (e) => { state.contrast = Number(e.target.value); show(); saveView(); };
+  if (el('bright')) {
+    el('bright').value = String(state.bright);
+    el('bright').oninput = (e) => { state.bright = Number(e.target.value); show(); saveView(); };
+  }
+  if (el('contrast')) {
+    el('contrast').value = String(state.contrast);
+    el('contrast').oninput = (e) => { state.contrast = Number(e.target.value); show(); saveView(); };
+  }
   window.addEventListener('hashchange', () => location.reload());
 }
 
@@ -321,8 +487,10 @@ async function boot() {
     if (v) { state.bright = v.bright || 100; state.contrast = v.contrast || 100; state.mode = v.mode || 'asl'; state.night = !!v.night;
       document.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('on', x.dataset.mode === state.mode)); }
   } catch (e) {}
+  try { const st = JSON.parse(localStorage.getItem(LS_AIDS) || 'null'); if (st) state.aidsStore = st; } catch (e) {}
+  if (!state.aidsStore) state.aidsStore = { g: { ...DEF_AIDS }, p: {} };
   el('lock').hidden = true; el('app').hidden = false;
-  wire(); show();
+  wire(); syncAidsUI(); show();
   await loadHadiths();
   await loadTahqiq();
   el('tqinfo').textContent = state.th ? `${FA(state.th.length)} حديثًا في النص المحقَّق. اكتب كلمتين.` : 'النص المحقَّق غير متاح.';
