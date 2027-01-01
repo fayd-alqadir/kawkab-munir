@@ -6,7 +6,7 @@ const LS_DONE = 'kawkab.done.v1';
 const LS_VIEW = 'kawkab.view.v1';
 
 const el = (id) => document.getElementById(id);
-const state = { hadiths: null, q: '', i: 0, zoom: 1, rot: 0, night: false, bright: 100, contrast: 100, mode: 'asl', marks: [], done: [], leaves: 0, index: [], buf: null, key: null, cache: new Map(), draft: null };
+const state = { hadiths: null, th: null, src: 'm', q: '', i: 0, zoom: 1, rot: 0, night: false, bright: 100, contrast: 100, mode: 'asl', marks: [], done: [], leaves: 0, index: [], buf: null, key: null, cache: new Map(), draft: null };
 
 function b64uToBytes(s) {
   s = s.replace(/-/g, '+').replace(/_/g, '/');
@@ -42,7 +42,7 @@ async function loadData() {
 }
 
 async function fetchChunk(k) {
-  const res = await fetch(`c${k}.enc`);
+  const res = await fetch(`${state.src}${k}.enc`);
   if (!res.ok) throw new Error('chunk ' + k);
   return new Uint8Array(await res.arrayBuffer());
 }
@@ -50,14 +50,14 @@ async function fetchChunk(k) {
 async function plainChunk(k) {
   if (state.cache.has(k)) return state.cache.get(k);
   const ct = await fetchChunk(k);
-  const pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ivFor(b64uToBytes(state.meta.iv), k) }, state.key, ct));
+  const pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ivFor(b64uToBytes(state.src === 'n' ? state.meta.n_iv : state.meta.iv), k) }, state.key, ct));
   state.cache.set(k, pt);
   if (state.cache.size > 4) { const first = state.cache.keys().next().value; state.cache.delete(first); }
   return pt;
 }
 
 async function bytesAt(off, len) {
-  const cs = state.meta.chunkSize;
+  const cs = state.src === 'n' ? state.meta.n_chunkSize : state.meta.chunkSize;
   const out = new Uint8Array(len);
   let written = 0;
   while (written < len) {
@@ -83,6 +83,48 @@ async function loadHadiths() {
     const data = JSON.parse(await new Response(stream).text());
     state.hadiths = data.h.map((r) => ({ n: r.n, m: r.m, v: r.v, k: normAr(r.m) }));
   } catch (e) { state.hadiths = null; }
+}
+
+async function loadTahqiq() {
+  if (!state.meta.t_iv) return;
+  try {
+    const ct = new Uint8Array(await (await fetch('t0.enc')).arrayBuffer());
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64uToBytes(state.meta.t_iv) }, state.key, ct);
+    const data = JSON.parse(await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+    state.th = data.t.map((r) => ({ ...r, k: normAr(r.x) }));
+    state.thSrc = data.sources;
+  } catch (e) { state.th = null; }
+}
+
+function tsearch(q) {
+  const list = el('tresults'); list.innerHTML = ''; el('tview').hidden = true;
+  const info = el('tqinfo');
+  if (!state.th) { info.textContent = 'طبقة النص المحقَّق غير متاحة.'; return; }
+  const k = normAr(q).trim();
+  if (k.length < 2) { info.textContent = `${FA(state.th.length)} حديثًا في النص المحقَّق.`; return; }
+  const hits = state.th.filter((r) => r.k.includes(k)).slice(0, 40);
+  info.textContent = hits.length ? `${FA(hits.length)} نتيجة` : 'لا نتيجة.';
+  for (const r of hits) {
+    const li = document.createElement('li');
+    li.innerHTML = `<b>${FA(r.n)}</b> ${r.x.slice(0, 110)}…`;
+    li.onclick = () => tshow(r);
+    list.appendChild(li);
+  }
+}
+
+function tshow(r) {
+  const v = el('tview'); const src = state.thSrc[r.s] || {};
+  v.innerHTML = '';
+  const h = document.createElement('h4');
+  h.textContent = `الحديث ${FA(r.n)}` + (r.f ? ` · ورقة ${r.f}` : '');
+  const meta = document.createElement('p');
+  meta.className = 'hint';
+  meta.textContent = [src.name, src.uni, src.range].filter(Boolean).join(' · ');
+  const body = document.createElement('div');
+  body.className = 'ttext';
+  body.textContent = r.x;
+  v.append(h, meta, body);
+  v.hidden = false;
 }
 
 function search(q) {
@@ -242,6 +284,12 @@ function wire() {
   };
   el('cancel').onclick = closeForm;
   el('q').oninput = (e) => search(e.target.value);
+  el('tq').oninput = (e) => tsearch(e.target.value);
+  el('src').onchange = async (e) => {
+    state.src = e.target.value; state.cache.clear(); state.i = 0;
+    try { await readIndex(); } catch (err) { el('count').textContent = '—'; return; }
+    show();
+  };
   el('bright').value = String(state.bright);
   el('contrast').value = String(state.contrast);
   el('bright').oninput = (e) => { state.bright = Number(e.target.value); show(); saveView(); };
@@ -273,6 +321,8 @@ async function boot() {
   el('lock').hidden = true; el('app').hidden = false;
   wire(); show();
   await loadHadiths();
+  await loadTahqiq();
+  el('tqinfo').textContent = state.th ? `${FA(state.th.length)} حديثًا في النص المحقَّق. اكتب كلمتين.` : 'النص المحقَّق غير متاح.';
   el('qinfo').textContent = state.hadiths ? `${FA(state.hadiths.length)} حديثًا في الفهرس. اكتب كلمتين على الأقل.` : 'الفهرس غير متاح.';
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
