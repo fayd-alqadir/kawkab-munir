@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0d6b5f">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <div id="lock" class="lock">
@@ -85,8 +85,10 @@
         </select>
         <span id="wc" class="hint">٠ كلمة</span>
       </div>
-      <textarea id="tr" rows="8" placeholder="اكتب نص الورقة كما تراه بعينك… غير المقروء يُكتب «[غير مقروء]»"></textarea>
+      <p class="hint" id="lineInfo"></p>
+      <div id="lines" class="lines"></div>
       <p class="hint" id="saveHint">يُحفظ تلقائيًا وأنت بتكتب</p>
+      <textarea id="tr" rows="3" hidden placeholder="ملاحظة عامة على الورقة"></textarea>
       <h2>التصحيح</h2>
       <div id="form" hidden>
         <p class="hint" id="formLbl"></p>
@@ -111,6 +113,6 @@
     </aside>
   </main>
 </div>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
