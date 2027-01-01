@@ -404,13 +404,15 @@ function syncAidsUI() {
   set('aInv', a.inv);
 }
 
-function segLines(img) {
+function segLines(img, rx0, rx1) {
   const W0 = img.naturalWidth, H0 = img.naturalHeight;
   const sw = 700, sh = Math.max(1, Math.round((H0 / W0) * sw));
   const c = document.createElement('canvas'); c.width = sw; c.height = sh;
   const cx = c.getContext('2d');
   cx.drawImage(img, 0, 0, sw, sh);
   const d = cx.getImageData(0, 0, sw, sh).data;
+  const xa = Math.max(0, Math.round((rx0 || 0) * sw / W0));
+  const xb = Math.min(sw, Math.round((rx1 || W0) * sw / W0));
   const lum = new Float32Array(sw * sh);
   for (let i = 0, j = 0; i < sw * sh; i++, j += 4) lum[i] = (d[j] * 299 + d[j + 1] * 587 + d[j + 2] * 114) / 1000;
 
@@ -420,15 +422,16 @@ function segLines(img) {
   const bright = Math.min(235, Math.max(120, mean * 1.18));
 
   const rowB = new Int32Array(sh), colB = new Int32Array(sw);
-  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+  for (let y = 0; y < sh; y++) for (let x = xa; x < xb; x++) {
     if (lum[y * sw + x] > bright) { rowB[y]++; colB[x]++; }
   }
   let top = 0, bot = sh - 1, left = 0, right = sw - 1;
-  for (let y = 0; y < sh; y++) { if (rowB[y] > sw * 0.25) { top = y; break; } }
-  for (let y = sh - 1; y >= 0; y--) { if (rowB[y] > sw * 0.25) { bot = y; break; } }
-  for (let x = 0; x < sw; x++) { if (colB[x] > sh * 0.25) { left = x; break; } }
-  for (let x = sw - 1; x >= 0; x--) { if (colB[x] > sh * 0.25) { right = x; break; } }
-  if (right - left < sw * 0.3 || bot - top < sh * 0.3) { top = 0; bot = sh - 1; left = 0; right = sw - 1; }
+  const wspan = Math.max(1, xb - xa);
+  for (let y = 0; y < sh; y++) { if (rowB[y] > wspan * 0.25) { top = y; break; } }
+  for (let y = sh - 1; y >= 0; y--) { if (rowB[y] > wspan * 0.25) { bot = y; break; } }
+  for (let x = xa; x < xb; x++) { if (colB[x] > sh * 0.25) { left = x; break; } }
+  for (let x = xb - 1; x >= xa; x--) { if (colB[x] > sh * 0.25) { right = x; break; } }
+  if (right - left < wspan * 0.3 || bot - top < sh * 0.3) { top = 0; bot = sh - 1; left = xa; right = xb - 1; }
 
   const x0 = Math.round(left + (right - left) * 0.06), x1 = Math.round(right - (right - left) * 0.06);
   const prof = new Float64Array(sh);
@@ -465,11 +468,49 @@ function segLines(img) {
     .map((b) => ({ y0: Math.max(0, Math.round(b[0] * k) - 2), y1: Math.min(H0, Math.round(b[1] * k) + 2), x0: Math.round(left * k), x1: Math.round(right * k) }));
 }
 
+function splitPages(img) {
+  const W0 = img.naturalWidth, H0 = img.naturalHeight;
+  if (W0 / H0 < 1.05) return [{ x0: 0, x1: W0 }];
+  const sw = 600, sh = Math.max(1, Math.round((H0 / W0) * sw));
+  const c = document.createElement('canvas'); c.width = sw; c.height = sh;
+  const cx = c.getContext('2d'); cx.drawImage(img, 0, 0, sw, sh);
+  const d = cx.getImageData(0, 0, sw, sh).data;
+  const ink = new Float64Array(sw);
+  for (let x = 0; x < sw; x++) {
+    let k = 0;
+    for (let y = 0; y < sh; y++) { const j = (y * sw + x) * 4; if ((d[j] * 299 + d[j + 1] * 587 + d[j + 2] * 114) / 1000 < 150) k++; }
+    ink[x] = k / sh;
+  }
+  const a = Math.round(sw * 0.38), b = Math.round(sw * 0.62);
+  let best = -1, bi = Math.round(sw / 2);
+  for (let x = a; x < b; x++) { if (best < 0 || ink[x] < best) { best = ink[x]; bi = x; } }
+  let avg = 0;
+  for (let x = 0; x < sw; x++) avg += ink[x];
+  avg /= sw;
+  if (best > avg * 0.75) return [{ x0: 0, x1: W0 }];
+  const k = W0 / sw;
+  return [{ x0: 0, x1: Math.round(bi * k) }, { x0: Math.round(bi * k), x1: W0 }];
+}
+
 function lineStore() {
   if (!state.lines) { try { state.lines = JSON.parse(localStorage.getItem(LS_LINES) || '{}') || {}; } catch (e) { state.lines = {}; } }
   return state.lines;
 }
 function saveLines() { try { localStorage.setItem(LS_LINES, JSON.stringify(lineStore())); } catch (e) {} }
+
+function loadOcr() {
+  try { state.ocr = JSON.parse(localStorage.getItem('kawkab.ocr.v1') || '{}') || {}; } catch (e) { state.ocr = {}; }
+}
+async function fetchOcr() {
+  if (!state.meta || !state.meta.o_iv) return;
+  try {
+    const ct = new Uint8Array(await (await fetch('o0.enc')).arrayBuffer());
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64uToBytes(state.meta.o_iv) }, state.key, ct);
+    const data = JSON.parse(await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+    (data.pages || []).forEach((p) => { state.ocr[String(p.n)] = p.lines || []; });
+    try { localStorage.setItem('kawkab.ocr.v1', JSON.stringify(state.ocr)); } catch (e) {}
+  } catch (e) {}
+}
 
 function leafLines(n) {
   const L = lineStore();
@@ -483,7 +524,15 @@ function renderLines() {
   const key = n + ':' + state.src;
   state.segCache = state.segCache || {};
   let seg = state.segCache[key];
-  if (!seg) { seg = segLines(state.img); state.segCache[key] = seg; }
+  if (!seg) {
+    const pages = splitPages(state.img);
+    seg = [];
+    pages.forEach((pg, pi) => {
+      const part = segLines(state.img, pg.x0, pg.x1);
+      part.forEach((b) => { b.page = pi + 1; b.pages = pages.length; seg.push(b); });
+    });
+    state.segCache[key] = seg;
+  }
   const store = leafLines(n);
   box.innerHTML = '';
   const img = state.img;
@@ -531,6 +580,20 @@ function renderLines() {
       flag.classList.toggle('on', !cur);
       autoStatus(n);
     };
+    const mach = (state.ocr && state.ocr[String(n)] && state.ocr[String(n)][i]) || null;
+    if (mach) {
+      const md = document.createElement('div');
+      md.className = 'mtext';
+      const conf = typeof mach.c === 'number' ? mach.c : null;
+      const low = conf !== null && conf < 0.6;
+      if (low) row.classList.add('low');
+      md.innerHTML = '<span class="chip' + (low ? ' low' : '') + '">' + (conf !== null ? FA(Math.round(conf * 100)) + '٪' : 'آلي') + '</span> ' + esc(mach.t || '');
+      md.title = 'النص الآلي — اضغط لتقتبسه في خانة التصحيح';
+      md.onclick = () => { ta.value = (mach.t || ''); ta.dispatchEvent(new Event('input')); };
+      row.appendChild(md);
+      md.style.gridArea = 'mach';
+      row.style.gridTemplateAreas = '"n img f" "n txt f" "n mach f"';
+    }
     row.append(num, cv, flag, ta);
     box.appendChild(row);
   });
@@ -734,7 +797,7 @@ async function boot() {
   try { const st = JSON.parse(localStorage.getItem(LS_AIDS) || 'null'); if (st) state.aidsStore = st; } catch (e) {}
   if (!state.aidsStore) state.aidsStore = { g: { ...DEF_AIDS }, p: {} };
   el('lock').hidden = true; el('app').hidden = false;
-  loadText(); wire(); syncAidsUI(); show();
+  loadText(); loadOcr(); wire(); syncAidsUI(); show(); fetchOcr().then(() => renderLines());
   await loadHadiths();
   await loadTahqiq();
   el('tqinfo').textContent = state.th ? `${FA(state.th.length)} حديثًا في النص المحقَّق. اكتب كلمتين.` : 'النص المحقَّق غير متاح.';
