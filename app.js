@@ -36,7 +36,9 @@ function ivFor(base, k) {
 }
 
 async function loadData() {
-  const meta = await (await fetch('meta.json', { cache: 'force-cache' })).json();
+  let meta;
+  try { meta = await (await fetch('meta.json', { cache: 'reload' })).json(); }
+  catch (e) { meta = await (await fetch('meta.json', { cache: 'force-cache' })).json(); }
   state.meta = meta;
   return meta;
 }
