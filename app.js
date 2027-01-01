@@ -42,7 +42,7 @@ async function loadData() {
 }
 
 async function fetchChunk(k) {
-  const res = await fetch(`${state.src}${k}.enc`);
+  const res = await fetch(`${state.src === 'n' ? 'n' : 'c'}${k}.enc`);
   if (!res.ok) throw new Error('chunk ' + k);
   return new Uint8Array(await res.arrayBuffer());
 }
