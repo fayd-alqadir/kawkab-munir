@@ -360,7 +360,7 @@ function exportWord() {
   const blob = new Blob(['\ufeff', html], { type: 'application/msword;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'نقل-الكوكب-المنير.doc';
+  a.download = 'نقل-المخطوط.doc';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
