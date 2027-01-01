@@ -110,9 +110,10 @@ function paint(canvas, img) {
     for (let x = 0; x < W; x++) {
       const sx = Math.min(sw - 1, Math.floor((x * sw) / W));
       const si = (sy * sw + sx) * 4;
-      const bg = Math.max(25, (sd[si] * 299 + sd[si + 1] * 587 + sd[si + 2] * 114) / 1000);
+      const bg = Math.max(45, (sd[si] * 299 + sd[si + 1] * 587 + sd[si + 2] * 114) / 1000);
       const di = (y * W + x) * 4;
-      const v = Math.min(255, (((px[di] * 299 + px[di + 1] * 587 + px[di + 2] * 114) / 1000) / bg) * 205);
+      const orig = (px[di] * 299 + px[di + 1] * 587 + px[di + 2] * 114) / 1000;
+      const v = Math.min(255, (orig / bg) * 175 * 0.85 + orig * 0.15);
       let o = v;
       if (state.mode === 'ataba') o = v > 150 ? 255 : v < 108 ? 0 : v;
       px[di] = px[di + 1] = px[di + 2] = o; px[di + 3] = 255;
@@ -244,4 +245,5 @@ async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
+window.addEventListener('hashchange', () => { if (!state.key) location.reload(); });
 boot();
