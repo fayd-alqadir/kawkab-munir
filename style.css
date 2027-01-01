@@ -82,3 +82,20 @@ button:disabled { opacity:.4; }
 .tview h4{margin:0 0 4px;font-size:15px}
 .ttext{font-size:16px;line-height:2;white-space:pre-wrap}
 select{font:inherit;padding:2px 4px}
+
+.aids { border:1px solid var(--line); border-radius:8px; background:#fff; padding:4px 10px; }
+.aids summary { cursor:pointer; font-size:13px; padding:6px 0; color:var(--teal); font-weight:700; }
+.aidsGrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:8px 14px; padding:6px 0 4px; }
+.aidsGrid label { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--ink2); }
+.aidsGrid input[type=range] { flex:1 1 auto; min-width:90px; accent-color:var(--teal); }
+.aidsGrid span { min-width:26px; text-align:center; font-size:12px; color:var(--ink); }
+.aidsGrid label.chk { grid-column:1/-1; }
+.aidsRow { display:flex; gap:8px; flex-wrap:wrap; padding:4px 0 8px; }
+.aidsRow button { font-size:12px; padding:6px 10px; }
+@media (max-width:900px) {
+  .aidsGrid { grid-template-columns:1fr; gap:10px; }
+  .aidsGrid label { font-size:14px; }
+  .aidsGrid input[type=range] { height:28px; }
+  .aidsRow button { min-height:44px; font-size:14px; }
+  .aids summary { font-size:15px; padding:10px 0; }
+}
