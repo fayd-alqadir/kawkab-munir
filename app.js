@@ -411,42 +411,58 @@ function segLines(img) {
   const cx = c.getContext('2d');
   cx.drawImage(img, 0, 0, sw, sh);
   const d = cx.getImageData(0, 0, sw, sh).data;
+  const lum = new Float32Array(sw * sh);
+  for (let i = 0, j = 0; i < sw * sh; i++, j += 4) lum[i] = (d[j] * 299 + d[j + 1] * 587 + d[j + 2] * 114) / 1000;
+
   let sum = 0;
-  for (let i = 0; i < d.length; i += 4) sum += (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
-  const mean = sum / (sw * sh);
-  const T = Math.max(40, mean * 0.72);
-  const cnt = new Float64Array(sh);
-  for (let y = 0; y < sh; y++) {
-    let k = 0;
-    for (let x = 0; x < sw; x++) { const j = (y * sw + x) * 4; if ((d[j] * 299 + d[j + 1] * 587 + d[j + 2] * 114) / 1000 < T) k++; }
-    cnt[y] = k;
+  for (let i = 0; i < lum.length; i++) sum += lum[i];
+  const mean = sum / lum.length;
+  const bright = Math.min(235, Math.max(120, mean * 1.18));
+
+  const rowB = new Int32Array(sh), colB = new Int32Array(sw);
+  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+    if (lum[y * sw + x] > bright) { rowB[y]++; colB[x]++; }
+  }
+  let top = 0, bot = sh - 1, left = 0, right = sw - 1;
+  for (let y = 0; y < sh; y++) { if (rowB[y] > sw * 0.25) { top = y; break; } }
+  for (let y = sh - 1; y >= 0; y--) { if (rowB[y] > sw * 0.25) { bot = y; break; } }
+  for (let x = 0; x < sw; x++) { if (colB[x] > sh * 0.25) { left = x; break; } }
+  for (let x = sw - 1; x >= 0; x--) { if (colB[x] > sh * 0.25) { right = x; break; } }
+  if (right - left < sw * 0.3 || bot - top < sh * 0.3) { top = 0; bot = sh - 1; left = 0; right = sw - 1; }
+
+  const x0 = Math.round(left + (right - left) * 0.06), x1 = Math.round(right - (right - left) * 0.06);
+  const prof = new Float64Array(sh);
+  for (let y = top; y <= bot; y++) {
+    let a = 0, n = 0;
+    for (let x = x0; x <= x1; x++) { a += lum[y * sw + x]; n++; }
+    prof[y] = n ? a / n : 0;
   }
   const sm = new Float64Array(sh);
-  for (let y = 0; y < sh; y++) {
+  for (let y = top; y <= bot; y++) {
     let a = 0, n = 0;
-    for (let k = -2; k <= 2; k++) { const yy = y + k; if (yy >= 0 && yy < sh) { a += cnt[yy]; n++; } }
+    for (let k = -2; k <= 2; k++) { const yy = y + k; if (yy >= top && yy <= bot) { a += prof[yy]; n++; } }
     sm[y] = a / n;
   }
-  let mx = 0;
-  for (let y = 0; y < sh; y++) mx = Math.max(mx, sm[y]);
-  if (!mx) return [];
-  const thr = Math.max(2, mx * 0.10);
+  const vals = Array.from(sm.slice(top, bot + 1)).sort((a, b) => a - b);
+  const pq = (q) => vals[Math.floor(q * (vals.length - 1))];
+  const base = pq(0.90), lo = pq(0.05);
+  const thr = base - 0.35 * (base - lo);
   const boxes = [];
   let start = -1;
-  const top = Math.round(sh * 0.02), bot = Math.round(sh * 0.98);
-  for (let y = top; y < bot; y++) {
-    const on = sm[y] > thr;
+  for (let y = top; y <= bot; y++) {
+    const on = sm[y] < thr;
     if (on && start < 0) start = y;
     if (!on && start >= 0) { if (y - start >= 3) boxes.push([start, y]); start = -1; }
   }
-  if (start >= 0) boxes.push([start, bot]);
+  if (start >= 0) boxes.push([start, bot + 1]);
   const merged = [];
   for (const b of boxes) {
     const last = merged[merged.length - 1];
     if (last && b[0] - last[1] <= 2) last[1] = b[1]; else merged.push([...b]);
   }
   const k = H0 / sh;
-  return merged.filter((b) => (b[1] - b[0]) * k > 6).map((b) => ({ y0: Math.max(0, Math.round(b[0] * k) - 2), y1: Math.min(H0, Math.round(b[1] * k) + 2) }));
+  return merged.filter((b) => (b[1] - b[0]) * k > 6)
+    .map((b) => ({ y0: Math.max(0, Math.round(b[0] * k) - 2), y1: Math.min(H0, Math.round(b[1] * k) + 2), x0: Math.round(left * k), x1: Math.round(right * k) }));
 }
 
 function lineStore() {
@@ -478,11 +494,13 @@ function renderLines() {
     const cv = document.createElement('canvas');
     const h = b.y1 - b.y0;
     const targetW = 620;
-    const scale = Math.min(1, targetW / img.naturalWidth);
-    cv.width = Math.round(img.naturalWidth * scale);
+    const bw = (b.x1 || img.naturalWidth) - (b.x0 || 0);
+    const scale = Math.min(1, targetW / bw);
+    cv.width = Math.round(bw * scale);
     cv.height = Math.max(1, Math.round(h * scale));
     const cx2 = cv.getContext('2d');
-    cx2.drawImage(img, 0, b.y0, img.naturalWidth, h, 0, 0, cv.width, cv.height);
+    const bx0 = b.x0 || 0, bx1 = b.x1 || img.naturalWidth;
+    cx2.drawImage(img, bx0, b.y0, bx1 - bx0, h, 0, 0, cv.width, cv.height);
     const num = document.createElement('span');
     num.className = 'lnum';
     num.textContent = FA(idx);
