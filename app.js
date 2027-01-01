@@ -724,12 +724,37 @@ function leafFinalText(n) {
   return (state.texts && state.texts[n]) || '';
 }
 
+
+/* ---- الأوراق المحقَّقة: تخمين معتمد على أرقام أوراق المخطوط ---- */
+const COVERED_FOLIOS = [[1, 50], [255, 301]];
+if (typeof state.onlyUnverified === 'undefined') state.onlyUnverified = true;   // مدى أوراق رسالتي الهجاري وأبابطين
+function leafFolio(n) { return n - 2; }          // أول ورقة من الكتاب = اللقطة ٣ (اللقطة ١ و٢ غلاف وفهرس)
+function leafCovered(n) {
+  if (state.src !== 'n') return false;
+  const f = leafFolio(n);
+  if (f < 1) return false;
+  return COVERED_FOLIOS.some(([a, b]) => f >= a && f <= b);
+}
+function unverifiedLeaves() {
+  const out = [];
+  for (let n = 1; n <= (state.leaves || 0); n++) if (!leafCovered(n)) out.push(n);
+  return out;
+}
+function nextUnverified(from, dir) {
+  for (let n = from + dir; n >= 1 && n <= (state.leaves || 0); n += dir) if (!leafCovered(n)) return n;
+  return null;
+}
+
 async function show() {
   const url = await leafUrl(state.i + 1);
   const img = new Image();
   img.onload = () => { state.img = img; paint(el('leaf'), img); URL.revokeObjectURL(url); renderLines(); };
   img.src = url;
   el('count').textContent = `لقطة ${FA(state.i + 1)} من ${FA(state.leaves)}`;
+  const uv = unverifiedLeaves();
+  el('progress').textContent = state.onlyUnverified
+    ? `غير المحققة: ${FA(uv.length)} من ${FA(state.leaves)}`
+    : `تم: ${FA(state.done.length)}/${FA(state.leaves)}`;
   el('zoomLbl').textContent = `${FA(Math.round(state.zoom * 100))}٪`;
   el('progress').textContent = `تم: ${FA(state.done.length)}/${FA(state.leaves)}`;
   el('marks').textContent = `ملاحظات: ${FA(state.marks.length)}`;
@@ -781,8 +806,9 @@ function openForm(x, y, text, id) {
 function closeForm() { state.draft = null; el('form').hidden = true; el('idle').hidden = false; el('note').value = ''; }
 
 function wire() {
-  el('prev').onclick = () => { if (state.i > 0) { state.i--; closeForm(); show(); } };
-  el('next').onclick = () => { if (state.i < state.leaves - 1) { state.i++; closeForm(); show(); } };
+  el('prev').onclick = () => { const t = state.onlyUnverified ? nextUnverified(state.i + 1, -1) : (state.i > 0 ? state.i : null); if (t !== null) { state.i = t - 1; closeForm(); show(); } };
+  const hc = el('hideCov'); if (hc) hc.onclick = () => { state.onlyUnverified = !state.onlyUnverified; hc.classList.toggle('on', state.onlyUnverified); hc.textContent = state.onlyUnverified ? 'المحقَّق مخفي' : 'المحقَّق ظاهر'; const first = state.onlyUnverified ? (unverifiedLeaves()[0] || 1) : state.i + 1; if (state.onlyUnverified && leafCovered(state.i + 1)) state.i = first - 1; show(); };
+el('next').onclick = () => { const t = state.onlyUnverified ? nextUnverified(state.i + 1, 1) : (state.i < state.leaves - 1 ? state.i + 2 : null); if (t !== null) { state.i = t - 1; closeForm(); show(); } };
   el('zoomIn').onclick = () => { state.zoom = Math.min(4, state.zoom + 0.5); show(); };
   el('zoomOut').onclick = () => { state.zoom = Math.max(1, state.zoom - 0.5); show(); };
   el('rot').onclick = () => { state.rot = (state.rot + 90) % 360; show(); };
@@ -906,6 +932,7 @@ async function boot() {
   await loadHadiths();
   await loadTahqiq();
   el('tqinfo').textContent = state.th ? `${FA(state.th.length)} حديثًا في النص المحقَّق. اكتب كلمتين.` : 'النص المحقَّق غير متاح.';
+  if (state.onlyUnverified && leafCovered(state.i + 1)) { const f = unverifiedLeaves()[0]; if (f) { state.i = f - 1; show(); } }
   el('qinfo').textContent = state.hadiths ? `${FA(state.hadiths.length)} حديثًا في الفهرس. اكتب كلمتين على الأقل.` : 'الفهرس غير متاح.';
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
