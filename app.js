@@ -446,7 +446,7 @@ function segLines(img) {
   const vals = Array.from(sm.slice(top, bot + 1)).sort((a, b) => a - b);
   const pq = (q) => vals[Math.floor(q * (vals.length - 1))];
   const base = pq(0.90), lo = pq(0.05);
-  const thr = base - 0.35 * (base - lo);
+  const thr = base - 0.65 * (base - lo);
   const boxes = [];
   let start = -1;
   for (let y = top; y <= bot; y++) {
