@@ -161,6 +161,9 @@ async function leafUrl(n) {
 
 const DEF_AIDS = { red:0, inv:0, eq:0, flat:0, bin:0, sharp:0, bright:100, contrast:100, gamma:100 };
 const LS_AIDS = 'kawkab.aids.v1';
+const LS_TEXT = 'kawkab.text.v1';
+const LS_ST = 'kawkab.status.v1';
+const ST_LABEL = { none:'لم تبدأ', draft:'متنقلة', query:'فيها مشكوك', unread:'غير مقروء', done:'تمّت' };
 
 function needsWork(a) {
   return a.red>0||a.inv||a.eq>0||a.flat>0||a.bin>0||a.sharp>0||a.bright!==100||a.contrast!==100||a.gamma!==100;
@@ -292,6 +295,83 @@ function paint(canvas, img) {
   ctx.putImageData(data, 0, 0);
 }
 
+function loadText() {
+  try { state.texts = JSON.parse(localStorage.getItem(LS_TEXT) || '{}') || {}; } catch (e) { state.texts = {}; }
+  try { state.st = JSON.parse(localStorage.getItem(LS_ST) || '{}') || {}; } catch (e) { state.st = {}; }
+}
+function saveText() {
+  try { localStorage.setItem(LS_TEXT, JSON.stringify(state.texts)); localStorage.setItem(LS_ST, JSON.stringify(state.st)); } catch (e) {}
+}
+function leafText(n) { return (state.texts && state.texts[n]) || ''; }
+function leafStatus(n) { return (state.st && state.st[n]) || (leafText(n) ? 'draft' : 'none'); }
+
+function syncTextPane() {
+  const n = state.i + 1;
+  const ta = el('tr'); if (!ta) return;
+  ta.value = leafText(n);
+  const sel = el('st'); if (sel) sel.value = leafStatus(n);
+  const wc = el('wc'); if (wc) wc.textContent = `${FA(leafText(n).split(/\s+/).filter(Boolean).length)} كلمة`;
+  const sh = el('saveHint'); if (sh) sh.textContent = leafText(n) ? 'محفوظ على هذا الجهاز' : 'يُحفظ تلقائيًا وأنت بتكتب';
+}
+
+let saveTimer = null;
+function onTextInput() {
+  const n = state.i + 1;
+  const v = el('tr').value;
+  if (!state.texts) state.texts = {};
+  if (!state.st) state.st = {};
+  state.texts[n] = v;
+  if (!state.st[n] || state.st[n] === 'none') state.st[n] = v.trim() ? 'draft' : 'none';
+  const sel = el('st'); if (sel) sel.value = state.st[n];
+  const wc = el('wc'); if (wc) wc.textContent = `${FA(v.split(/\s+/).filter(Boolean).length)} كلمة`;
+  const sh = el('saveHint'); if (sh) sh.textContent = 'جارٍ الحفظ…';
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { saveText(); const h = el('saveHint'); if (h) h.textContent = 'محفوظ على هذا الجهاز'; }, 350);
+}
+
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+function buildExportHtml() {
+  const keys = Object.keys(state.texts || {}).map(Number).filter((n) => (state.texts[n] || '').trim()).sort((a, b) => a - b);
+  const rows = keys.map((n) => {
+    const body = esc(state.texts[n]).replace(/\n/g, '<br>');
+    return `<section><h3>الورقة ${n} <span class="st">(${ST_LABEL[leafStatus(n)] || ''})</span></h3><div class="body">${body}</div></section>`;
+  }).join('');
+  const had = (state.hadiths || []).length;
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<title>نقل الكوكب المنير بشرح الجامع الصغير</title>
+<style>body{font-family:"Noto Naskh Arabic",Tahoma,serif;line-height:2;margin:2.5cm;color:#111}
+h1{font-size:22px;text-align:center;margin-bottom:4px}
+.meta{text-align:center;color:#555;font-size:13px;margin-bottom:22px}
+h3{font-size:15px;border-bottom:1px solid #ccc;padding-bottom:3px;margin:22px 0 8px}
+.st{color:#777;font-weight:400;font-size:12px}
+.body{font-size:17px;text-align:justify}
+@media print{body{margin:1.5cm}}</style></head><body>
+<h1>الكوكب المنير بشرح الجامع الصغير — العلقمي (ت ٩٦٩هـ)</h1>
+<div class="meta">نقل من نسخة جامعة الإمام محمد بن سعود (مصوّرة عن مكتبة عارف حكمت) — ${FA(keys.length)} ورقة — فهرس الأحاديث ${FA(had)} حديثًا</div>
+${rows || '<p>لا يوجد نقل بعد.</p>'}
+</body></html>`;
+}
+
+function exportWord() {
+  const html = buildExportHtml();
+  const blob = new Blob(['\ufeff', html], { type: 'application/msword;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'نقل-الكوكب-المنير.doc';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+function exportPdf() {
+  const html = buildExportHtml();
+  const w = window.open('', '_blank');
+  if (!w) { alert('المتصفح منع فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة ثم أعد المحاولة.'); return; }
+  w.document.write(html);
+  w.document.close();
+  setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, 600);
+}
+
 const PRESETS = {
   asl:    { ...DEF_AIDS },
   faded:  { ...DEF_AIDS, red: 0.9, flat: 0.55, sharp: 0.45, bright: 105, contrast: 130, gamma: 90 },
@@ -333,7 +413,7 @@ async function show() {
   el('marks').textContent = `ملاحظات: ${FA(state.marks.length)}`;
   el('stage').style.transform = `scale(${state.zoom})`;
   el('stage').style.filter = '';
-  renderList();
+  renderList(); syncTextPane();
 }
 
 function renderList() {
@@ -447,6 +527,16 @@ function wire() {
     persist(); closeForm(); renderList();
   };
   el('cancel').onclick = closeForm;
+  el('tr').oninput = onTextInput;
+  el('st').onchange = (e) => {
+    const n = state.i + 1;
+    state.st = state.st || {};
+    state.st[n] = e.target.value;
+    saveText(); syncTextPane();
+  };
+  el('exp').onclick = () => { const d = el('expBox'); if (d) d.hidden = !d.hidden; };
+  el('expWord').onclick = exportWord;
+  el('expPdf').onclick = exportPdf;
   el('q').oninput = (e) => search(e.target.value);
   el('tq').oninput = (e) => tsearch(e.target.value);
   el('src').onchange = async (e) => {
@@ -490,7 +580,7 @@ async function boot() {
   try { const st = JSON.parse(localStorage.getItem(LS_AIDS) || 'null'); if (st) state.aidsStore = st; } catch (e) {}
   if (!state.aidsStore) state.aidsStore = { g: { ...DEF_AIDS }, p: {} };
   el('lock').hidden = true; el('app').hidden = false;
-  wire(); syncAidsUI(); show();
+  loadText(); wire(); syncAidsUI(); show();
   await loadHadiths();
   await loadTahqiq();
   el('tqinfo').textContent = state.th ? `${FA(state.th.length)} حديثًا في النص المحقَّق. اكتب كلمتين.` : 'النص المحقَّق غير متاح.';
