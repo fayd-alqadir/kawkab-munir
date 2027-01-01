@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>أوراق الكوكب المنير</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0d6b5f">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="lock" class="lock">
+  <h1>أوراق الكوكب المنير</h1>
+  <p>برنامج قراءة وتصحيح مخطوط «الكوكب المنير بشرح الجامع الصغير». المحتوى مشفّر، ويفتح من اللنك الخاص.</p>
+  <p id="lockmsg" class="msg"></p>
+</div>
+<div id="app" hidden>
+  <header class="bar">
+    <button id="prev" type="button">السابق</button>
+    <span id="count">—</span>
+    <button id="next" type="button">التالي</button>
+    <span class="sep"></span>
+    <button id="zoomOut" type="button">−</button>
+    <span id="zoomLbl">١٠٠٪</span>
+    <button id="zoomIn" type="button">+</button>
+    <button id="rot" type="button">تدوير</button>
+    <button id="night" type="button">ليلي</button>
+    <span id="marks" class="marks">ملاحظات: ٠</span>
+    <span id="progress" class="progress">تم: ٠/١٧٩</span>
+  </header>
+  <div class="modes">
+    <button data-mode="asl" type="button">الأصل</button>
+    <button data-mode="hasan" type="button" class="on">تحسين</button>
+    <button data-mode="ataba" type="button">عتبة</button>
+    <button id="done" type="button">تمّت هذه الورقة</button>
+    <label class="slider">سطوع <input id="bright" type="range" min="60" max="180" value="100"></label>
+    <label class="slider">تباين <input id="contrast" type="range" min="60" max="220" value="100"></label>
+  </div>
+  <main class="split">
+    <section class="pane">
+      <div id="scroll" class="scroll">
+        <div id="stage" class="stage"><canvas id="leaf"></canvas></div>
+      </div>
+      <p class="hint">اضغط على الكلمة أو الموضع المشكوك فيه لوضع ملاحظة. اسحب للتنقل عند التكبير.</p>
+    </section>
+    <aside class="side">
+      <h2>التصحيح</h2>
+      <div id="form" hidden>
+        <p class="hint" id="formLbl"></p>
+        <textarea id="note" rows="3" placeholder="اكتب الجملة الصح كما تقرؤها"></textarea>
+        <div class="row">
+          <button id="save" type="button">حفظ</button>
+          <button id="cancel" type="button" class="ghost">إلغاء</button>
+        </div>
+      </div>
+      <p id="idle" class="hint">اضغط على موضع في الصورة، ثم اكتب الجملة الصح. تُحفظ الملاحظة مربوطة بموضعها.</p>
+      <h3 id="listH">ملاحظات هذه اللقطة (٠)</h3>
+      <ol id="list"></ol>
+    </aside>
+  </main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
