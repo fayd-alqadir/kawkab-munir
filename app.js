@@ -758,6 +758,7 @@ function applyMode() {
   if (info) info.hidden = pm;
   el('modePage') && el('modePage').classList.toggle('on', pm);
   el('modeLine') && el('modeLine').classList.toggle('on', !pm);
+  document.body.classList.toggle('page-mode', pm);
   try { localStorage.setItem(LS_MODE, pm ? 'page' : 'line'); } catch (e) {}
 }
 function applyFont() {

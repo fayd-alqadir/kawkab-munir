@@ -138,3 +138,8 @@ select{font:inherit;padding:2px 4px}
 .trBig{width:100%;min-height:44vh;font-size:20px;line-height:2.1;padding:10px 12px;resize:vertical;
   font-family:"Noto Naskh Arabic","Amiri",Tahoma,serif;border:1px solid #cfd8d4;border-radius:8px;background:#fffdf8}
 @media (max-width:900px){.trBig{min-height:38vh;font-size:18px}}
+
+/* وضع الصفحة الكاملة: خانة كتابة أعرض وأطول على اللابتوب */
+body.page-mode .split{grid-template-columns:1.3fr 1fr}
+body.page-mode .trBig{min-height:56vh;font-size:22px}
+@media (max-width:900px){ body.page-mode .split{display:flex;flex-direction:column} body.page-mode .trBig{min-height:40vh} }
