@@ -611,6 +611,7 @@ function leafLines(n) {
 
 function renderLines() {
   const box = el('lines');
+  if (pageMode()) { if (box) box.innerHTML = ''; return; }
   if (!box || !state.img) return;
   const n = state.i + 1;
   const key = n + ':' + state.src;
@@ -745,6 +746,26 @@ function nextUnverified(from, dir) {
   return null;
 }
 
+
+/* ---- وضع الكتابة: صفحة كاملة (افتراضي) أو سطر سطر ---- */
+const LS_MODE = 'kawkab.mode.v1', LS_FS = 'kawkab.font.v1';
+function pageMode() { return state.pageMode !== false; }
+function applyMode() {
+  const pm = pageMode();
+  const tr = el('tr'), lines = el('lines'), info = el('lineInfo');
+  if (tr) tr.hidden = !pm;
+  if (lines) lines.hidden = pm;
+  if (info) info.hidden = pm;
+  el('modePage') && el('modePage').classList.toggle('on', pm);
+  el('modeLine') && el('modeLine').classList.toggle('on', !pm);
+  try { localStorage.setItem(LS_MODE, pm ? 'page' : 'line'); } catch (e) {}
+}
+function applyFont() {
+  const fs = state.fontSize || 20;
+  const tr = el('tr'); if (tr) tr.style.fontSize = fs + 'px';
+  try { localStorage.setItem(LS_FS, String(fs)); } catch (e) {}
+}
+
 async function show() {
   const url = await leafUrl(state.i + 1);
   const img = new Image();
@@ -763,7 +784,7 @@ async function show() {
   el('marks').textContent = `ملاحظات: ${FA(state.marks.length)}`;
   el('stage').style.transform = `scale(${state.zoom})`;
   el('stage').style.filter = '';
-  renderList(); syncTextPane();
+  applyMode(); renderList(); syncTextPane();
 }
 
 function renderList() {
@@ -810,6 +831,12 @@ function closeForm() { state.draft = null; el('form').hidden = true; el('idle').
 
 function wire() {
   el('prev').onclick = () => { const t = state.onlyUnverified ? nextUnverified(state.i + 1, -1) : (state.i > 0 ? state.i : null); if (t !== null) { state.i = t - 1; closeForm(); show(); } };
+  const mp = el('modePage'), ml = el('modeLine');
+  if (mp) mp.onclick = () => { state.pageMode = true; applyMode(); show(); };
+  if (ml) ml.onclick = () => { state.pageMode = false; applyMode(); show(); };
+  const fp = el('fontPlus'), fm = el('fontMinus');
+  if (fp) fp.onclick = () => { state.fontSize = Math.min(34, (state.fontSize || 20) + 2); applyFont(); };
+  if (fm) fm.onclick = () => { state.fontSize = Math.max(14, (state.fontSize || 20) - 2); applyFont(); };
   const hc = el('hideCov'); if (hc) hc.onclick = () => { state.onlyUnverified = !state.onlyUnverified; hc.classList.toggle('on', state.onlyUnverified); hc.textContent = state.onlyUnverified ? 'المحقَّق مخفي' : 'المحقَّق ظاهر'; const first = state.onlyUnverified ? (unverifiedLeaves()[0] || 1) : state.i + 1; if (state.onlyUnverified && leafCovered(state.i + 1)) state.i = first - 1; show(); };
 el('next').onclick = () => { const t = state.onlyUnverified ? nextUnverified(state.i + 1, 1) : (state.i < state.leaves - 1 ? state.i + 2 : null); if (t !== null) { state.i = t - 1; closeForm(); show(); } };
   el('zoomIn').onclick = () => { state.zoom = Math.min(4, state.zoom + 0.5); show(); };
@@ -930,6 +957,9 @@ async function boot() {
   } catch (e) {}
   try { const st = JSON.parse(localStorage.getItem(LS_AIDS) || 'null'); if (st) state.aidsStore = st; } catch (e) {}
   if (!state.aidsStore) state.aidsStore = { g: { ...DEF_AIDS }, p: {} };
+  try { state.pageMode = (localStorage.getItem(LS_MODE) || 'page') !== 'line'; } catch (e) { state.pageMode = true; }
+  try { state.fontSize = parseInt(localStorage.getItem(LS_FS) || '20', 10) || 20; } catch (e) { state.fontSize = 20; }
+  applyMode(); applyFont();
   el('lock').hidden = true; el('app').hidden = false;
   loadText(); loadOcr(); wire(); syncAidsUI(); show(); fetchOcr().then(() => renderLines());
   await loadHadiths();

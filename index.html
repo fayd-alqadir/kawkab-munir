@@ -17,7 +17,7 @@
 .lock .latin{margin:.1rem 0 0;font-size:1.05rem;letter-spacing:.06em;font-weight:600;opacity:.9}
 .lock .latin.sub{font-size:.8rem;letter-spacing:.12em;font-weight:400;opacity:.6;text-transform:uppercase}
 </style>
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
 <div id="lock" class="lock">
@@ -98,10 +98,17 @@
         </select>
         <span id="wc" class="hint">٠ كلمة</span>
       </div>
+      <div class="row modeRow">
+        <button id="modePage" type="button" class="on">صفحة كاملة</button>
+        <button id="modeLine" type="button">سطر سطر</button>
+        <span class="sep"></span>
+        <button id="fontMinus" type="button">A−</button>
+        <button id="fontPlus" type="button">A+</button>
+      </div>
+      <textarea id="tr" class="trBig" placeholder="اكتب هنا نص الصفحة كاملة كما تقرؤها. يُحفظ تلقائيًا."></textarea>
       <p class="hint" id="lineInfo"></p>
-      <div id="lines" class="lines"></div>
+      <div id="lines" class="lines" hidden></div>
       <p class="hint" id="saveHint">يُحفظ تلقائيًا وأنت بتكتب</p>
-      <textarea id="tr" rows="3" hidden placeholder="ملاحظة عامة على الورقة"></textarea>
       <h2>التصحيح</h2>
       <div id="form" hidden>
         <p class="hint" id="formLbl"></p>
@@ -126,6 +133,6 @@
     </aside>
   </main>
 </div>
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>

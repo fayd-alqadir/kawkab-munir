@@ -131,3 +131,10 @@ select{font:inherit;padding:2px 4px}
 .lrow.low { border-color:#b23b2e; }
 
 #lineInfo.warn { color:#b23b2e; font-weight:700; }
+
+
+/* صفحة كاملة: خانة نص كبيرة */
+.modeRow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.trBig{width:100%;min-height:44vh;font-size:20px;line-height:2.1;padding:10px 12px;resize:vertical;
+  font-family:"Noto Naskh Arabic","Amiri",Tahoma,serif;border:1px solid #cfd8d4;border-radius:8px;background:#fffdf8}
+@media (max-width:900px){.trBig{min-height:38vh;font-size:18px}}
