@@ -129,3 +129,5 @@ select{font:inherit;padding:2px 4px}
 .lrow .chip { display:inline-block; font-size:11px; background:#0d6b5f; color:#fff; border-radius:10px; padding:1px 7px; margin-inline-end:4px; }
 .lrow .chip.low { background:#b23b2e; }
 .lrow.low { border-color:#b23b2e; }
+
+#lineInfo.warn { color:#b23b2e; font-weight:700; }
