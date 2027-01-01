@@ -162,6 +162,7 @@ async function leafUrl(n) {
 const DEF_AIDS = { red:0, inv:0, eq:0, flat:0, bin:0, sharp:0, bright:100, contrast:100, gamma:100 };
 const LS_AIDS = 'kawkab.aids.v1';
 const LS_TEXT = 'kawkab.text.v1';
+const LS_LINES = 'kawkab.lines.v1';
 const LS_ST = 'kawkab.status.v1';
 const ST_LABEL = { none:'لم تبدأ', draft:'متنقلة', query:'فيها مشكوك', unread:'غير مقروء', done:'تمّت' };
 
@@ -310,7 +311,7 @@ function syncTextPane() {
   const ta = el('tr'); if (!ta) return;
   ta.value = leafText(n);
   const sel = el('st'); if (sel) sel.value = leafStatus(n);
-  const wc = el('wc'); if (wc) wc.textContent = `${FA(leafText(n).split(/\s+/).filter(Boolean).length)} كلمة`;
+  const wc = el('wc'); if (wc) { const st = leafLines(n); const words = Object.values(st).map((r) => (r.t || '').trim()).join(' ').split(/\s+/).filter(Boolean).length; wc.textContent = `${FA(words)} كلمة`; }
   const sh = el('saveHint'); if (sh) sh.textContent = leafText(n) ? 'محفوظ على هذا الجهاز' : 'يُحفظ تلقائيًا وأنت بتكتب';
 }
 
@@ -332,9 +333,10 @@ function onTextInput() {
 function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
 function buildExportHtml() {
-  const keys = Object.keys(state.texts || {}).map(Number).filter((n) => (state.texts[n] || '').trim()).sort((a, b) => a - b);
+  const all = {}; for (let n = 1; n <= (state.leaves || 0); n++) { const t = leafFinalText(n); if (t && t.trim()) all[n] = t; }
+  const keys = Object.keys(all).map(Number).sort((a, b) => a - b);
   const rows = keys.map((n) => {
-    const body = esc(state.texts[n]).replace(/\n/g, '<br>');
+    const body = esc(all[n]).replace(/\n/g, '<br>');
     return `<section><h3>الورقة ${n} <span class="st">(${ST_LABEL[leafStatus(n)] || ''})</span></h3><div class="body">${body}</div></section>`;
   }).join('');
   const had = (state.hadiths || []).length;
@@ -402,10 +404,131 @@ function syncAidsUI() {
   set('aInv', a.inv);
 }
 
+function segLines(img) {
+  const W0 = img.naturalWidth, H0 = img.naturalHeight;
+  const sw = 700, sh = Math.max(1, Math.round((H0 / W0) * sw));
+  const c = document.createElement('canvas'); c.width = sw; c.height = sh;
+  const cx = c.getContext('2d');
+  cx.drawImage(img, 0, 0, sw, sh);
+  const d = cx.getImageData(0, 0, sw, sh).data;
+  const prof = new Float64Array(sh);
+  for (let y = 0; y < sh; y++) {
+    let sum = 0;
+    for (let x = 0; x < sw; x++) { const j = (y * sw + x) * 4; sum += (d[j] * 299 + d[j + 1] * 587 + d[j + 2] * 114) / 1000; }
+    prof[y] = sum / sw;
+  }
+  let mn = 255, mx = 0;
+  for (let y = 0; y < sh; y++) { mn = Math.min(mn, prof[y]); mx = Math.max(mx, prof[y]); }
+  const ink = (y) => (mx - prof[y]) / Math.max(1, mx - mn);
+  const thr = 0.28;
+  const boxes = [];
+  let start = -1;
+  for (let y = 0; y < sh; y++) {
+    const on = ink(y) > thr;
+    if (on && start < 0) start = y;
+    if (!on && start >= 0) { if (y - start >= 4) boxes.push([start, y]); start = -1; }
+  }
+  if (start >= 0) boxes.push([start, sh]);
+  const merged = [];
+  for (const b of boxes) {
+    const last = merged[merged.length - 1];
+    if (last && b[0] - last[1] < 3) last[1] = b[1]; else merged.push([...b]);
+  }
+  const k = H0 / sh;
+  return merged.map((b) => ({ y0: Math.round(b[0] * k), y1: Math.round(b[1] * k) }));
+}
+
+function lineStore() {
+  if (!state.lines) { try { state.lines = JSON.parse(localStorage.getItem(LS_LINES) || '{}') || {}; } catch (e) { state.lines = {}; } }
+  return state.lines;
+}
+function saveLines() { try { localStorage.setItem(LS_LINES, JSON.stringify(lineStore())); } catch (e) {} }
+
+function leafLines(n) {
+  const L = lineStore();
+  return L[n] || (L[n] = {});
+}
+
+function renderLines() {
+  const box = el('lines');
+  if (!box || !state.img) return;
+  const n = state.i + 1;
+  const key = n + ':' + state.src;
+  state.segCache = state.segCache || {};
+  let seg = state.segCache[key];
+  if (!seg) { seg = segLines(state.img); state.segCache[key] = seg; }
+  const store = leafLines(n);
+  box.innerHTML = '';
+  const img = state.img;
+  seg.forEach((b, i) => {
+    const idx = i + 1;
+    const row = document.createElement('div');
+    row.className = 'lrow' + (store[idx] && store[idx].q ? ' q' : '');
+    const cv = document.createElement('canvas');
+    const h = b.y1 - b.y0;
+    const targetW = 620;
+    const scale = Math.min(1, targetW / img.naturalWidth);
+    cv.width = Math.round(img.naturalWidth * scale);
+    cv.height = Math.max(1, Math.round(h * scale));
+    const cx2 = cv.getContext('2d');
+    cx2.drawImage(img, 0, b.y0, img.naturalWidth, h, 0, 0, cv.width, cv.height);
+    const num = document.createElement('span');
+    num.className = 'lnum';
+    num.textContent = FA(idx);
+    const ta = document.createElement('textarea');
+    ta.className = 'ltext';
+    ta.rows = 1;
+    ta.placeholder = 'اكتب نص السطر كما تراه';
+    ta.value = (store[idx] && store[idx].t) || '';
+    ta.oninput = () => {
+      const st = leafLines(n);
+      st[idx] = { ...(st[idx] || {}), t: ta.value };
+      saveLines();
+      autoStatus(n);
+    };
+    const flag = document.createElement('button');
+    flag.type = 'button';
+    flag.className = 'lflag' + (store[idx] && store[idx].q ? ' on' : '');
+    flag.title = 'علّم السطر كمشكوك';
+    flag.textContent = '؟';
+    flag.onclick = () => {
+      const st = leafLines(n);
+      const cur = !!(st[idx] && st[idx].q);
+      st[idx] = { ...(st[idx] || {}), q: !cur };
+      saveLines();
+      row.classList.toggle('q', !cur);
+      flag.classList.toggle('on', !cur);
+      autoStatus(n);
+    };
+    row.append(num, cv, flag, ta);
+    box.appendChild(row);
+  });
+  const info = el('lineInfo');
+  if (info) info.textContent = seg.length ? `${FA(seg.length)} سطرًا مقسومًا من الصورة — الأصل محفوظ والتصحيح منفصل.` : 'لم أستطع تقسيم سطور هذه الصورة.';
+}
+
+function autoStatus(n) {
+  const st = leafLines(n);
+  const any = Object.keys(st).some((k) => (st[k].t || '').trim());
+  const q = Object.keys(st).some((k) => st[k].q);
+  const S = state.st = state.st || {};
+  if (q) S[n] = 'query'; else if (any) S[n] = 'draft'; else S[n] = 'none';
+  const sel = el('st'); if (sel) sel.value = S[n];
+  saveText();
+  const wc = el('wc'); if (wc) { const words = Object.values(st).map((r) => (r.t || '').trim()).join(' ').split(/\s+/).filter(Boolean).length; wc.textContent = `${FA(words)} كلمة`; }
+}
+
+function leafFinalText(n) {
+  const st = leafLines(n);
+  const keys = Object.keys(st).map(Number).sort((a, b) => a - b);
+  if (keys.length) return keys.map((k) => (st[k].t || '')).filter((t) => t.trim()).join('\n');
+  return (state.texts && state.texts[n]) || '';
+}
+
 async function show() {
   const url = await leafUrl(state.i + 1);
   const img = new Image();
-  img.onload = () => { paint(el('leaf'), img); URL.revokeObjectURL(url); };
+  img.onload = () => { state.img = img; paint(el('leaf'), img); URL.revokeObjectURL(url); renderLines(); };
   img.src = url;
   el('count').textContent = `لقطة ${FA(state.i + 1)} من ${FA(state.leaves)}`;
   el('zoomLbl').textContent = `${FA(Math.round(state.zoom * 100))}٪`;
