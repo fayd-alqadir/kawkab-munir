@@ -109,3 +109,18 @@ select{font:inherit;padding:2px 4px}
   #tr { font-size:17px; min-height:180px; }
   .stRow select { min-height:44px; font-size:15px; }
 }
+
+.lines { display:flex; flex-direction:column; gap:10px; margin:8px 0; max-height:60vh; overflow:auto; }
+.lrow { display:grid; grid-template-columns:26px 1fr 28px; grid-template-areas:"n img f" "n txt f"; gap:4px 8px; align-items:start; border:1px solid var(--line); border-radius:8px; padding:6px; background:#fff; }
+.lrow.q { border-color:#c98a2f; background:#fff8ec; }
+.lnum { grid-area:n; font-size:12px; color:var(--ink2); text-align:center; padding-top:4px; }
+.lrow canvas { grid-area:img; width:100%; height:auto; border-radius:4px; background:#f3efe6; }
+.ltext { grid-area:txt; width:100%; padding:7px 8px; border:1px solid var(--line); border-radius:6px; font-family:inherit; font-size:16px; line-height:1.9; resize:vertical; }
+.lflag { grid-area:f; width:26px; height:26px; padding:0; border-radius:50%; background:#fff; color:#9a3b2f; border:1px solid var(--line); font-size:14px; }
+.lflag.on { background:#c98a2f; color:#fff; border-color:#c98a2f; }
+@media (max-width:900px) {
+  .lines { max-height:none; }
+  .lrow { grid-template-columns:22px 1fr 34px; }
+  .ltext { font-size:17px; min-height:48px; }
+  .lflag { width:34px; height:34px; font-size:16px; }
+}
