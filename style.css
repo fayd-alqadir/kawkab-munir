@@ -124,3 +124,8 @@ select{font:inherit;padding:2px 4px}
   .ltext { font-size:17px; min-height:48px; }
   .lflag { width:34px; height:34px; font-size:16px; }
 }
+
+.lrow .mtext { font-size:15px; line-height:1.9; color:#3d352c; background:#f6f2e8; border:1px dashed #d8cfb6; border-radius:6px; padding:6px 8px; cursor:pointer; }
+.lrow .chip { display:inline-block; font-size:11px; background:#0d6b5f; color:#fff; border-radius:10px; padding:1px 7px; margin-inline-end:4px; }
+.lrow .chip.low { background:#b23b2e; }
+.lrow.low { border-color:#b23b2e; }
