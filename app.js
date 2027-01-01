@@ -492,7 +492,9 @@ function renderLines() {
     const row = document.createElement('div');
     row.className = 'lrow' + (store[idx] && store[idx].q ? ' q' : '');
     const cv = document.createElement('canvas');
-    const h = b.y1 - b.y0;
+    const pad = Math.round((b.y1 - b.y0) * 0.35);
+    const y0p = Math.max(0, b.y0 - pad), y1p = Math.min(img.naturalHeight, b.y1 + pad);
+    const h = y1p - y0p;
     const targetW = 620;
     const bw = (b.x1 || img.naturalWidth) - (b.x0 || 0);
     const scale = Math.min(1, targetW / bw);
@@ -500,7 +502,7 @@ function renderLines() {
     cv.height = Math.max(1, Math.round(h * scale));
     const cx2 = cv.getContext('2d');
     const bx0 = b.x0 || 0, bx1 = b.x1 || img.naturalWidth;
-    cx2.drawImage(img, bx0, b.y0, bx1 - bx0, h, 0, 0, cv.width, cv.height);
+    cx2.drawImage(img, bx0, y0p, bx1 - bx0, h, 0, 0, cv.width, cv.height);
     const num = document.createElement('span');
     num.className = 'lnum';
     num.textContent = FA(idx);
