@@ -6,7 +6,7 @@ const LS_DONE = 'kawkab.done.v1';
 const LS_VIEW = 'kawkab.view.v1';
 
 const el = (id) => document.getElementById(id);
-const state = { i: 0, zoom: 1, rot: 0, night: false, bright: 100, contrast: 100, mode: 'hasan', marks: [], done: [], leaves: 0, index: [], buf: null, key: null, cache: new Map(), draft: null };
+const state = { i: 0, zoom: 1, rot: 0, night: false, bright: 100, contrast: 100, mode: 'asl', marks: [], done: [], leaves: 0, index: [], buf: null, key: null, cache: new Map(), draft: null };
 
 function b64uToBytes(s) {
   s = s.replace(/-/g, '+').replace(/_/g, '/');
@@ -237,7 +237,7 @@ async function boot() {
   try { state.done = JSON.parse(localStorage.getItem(LS_DONE) || '[]'); } catch (e) {}
   try {
     const v = JSON.parse(localStorage.getItem(LS_VIEW) || 'null');
-    if (v) { state.bright = v.bright || 100; state.contrast = v.contrast || 100; state.mode = v.mode || 'hasan'; state.night = !!v.night;
+    if (v) { state.bright = v.bright || 100; state.contrast = v.contrast || 100; state.mode = v.mode || 'asl'; state.night = !!v.night;
       document.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('on', x.dataset.mode === state.mode)); }
   } catch (e) {}
   el('lock').hidden = true; el('app').hidden = false;
