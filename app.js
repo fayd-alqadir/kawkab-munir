@@ -598,7 +598,20 @@ function renderLines() {
     box.appendChild(row);
   });
   const info = el('lineInfo');
-  if (info) info.textContent = seg.length ? `${FA(seg.length)} سطرًا مقسومًا من الصورة — الأصل محفوظ والتصحيح منفصل.` : 'لم أستطع تقسيم سطور هذه الصورة.';
+  if (info) {
+    const perPage = {};
+    seg.forEach((b) => { const k = b.page || 1; perPage[k] = (perPage[k] || 0) + 1; });
+    const nPages = Object.keys(perPage).length || 1;
+    const parts = [];
+    for (let k = 1; k <= nPages; k++) {
+      const c = perPage[k] || 0;
+      const nm = nPages > 1 ? (k === 1 ? 'الصفحة اليمنى' : 'الصفحة اليسرى') : 'الصفحة';
+      const short = c < 18;
+      parts.push(`${nm}: ${FA(c)} سطرًا` + (short ? ' — ناقصة سطور' : ''));
+    }
+    info.textContent = seg.length ? parts.join(' · ') + ' — اضغط على أي سطر للتصحيح.' : 'لم أستطع تقسيم سطور هذه الصورة.';
+    info.classList.toggle('warn', Object.values(perPage).some((c) => c < 18));
+  }
 }
 
 function autoStatus(n) {
