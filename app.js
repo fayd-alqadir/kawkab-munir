@@ -411,31 +411,42 @@ function segLines(img) {
   const cx = c.getContext('2d');
   cx.drawImage(img, 0, 0, sw, sh);
   const d = cx.getImageData(0, 0, sw, sh).data;
-  const prof = new Float64Array(sh);
+  let sum = 0;
+  for (let i = 0; i < d.length; i += 4) sum += (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
+  const mean = sum / (sw * sh);
+  const T = Math.max(40, mean * 0.72);
+  const cnt = new Float64Array(sh);
   for (let y = 0; y < sh; y++) {
-    let sum = 0;
-    for (let x = 0; x < sw; x++) { const j = (y * sw + x) * 4; sum += (d[j] * 299 + d[j + 1] * 587 + d[j + 2] * 114) / 1000; }
-    prof[y] = sum / sw;
+    let k = 0;
+    for (let x = 0; x < sw; x++) { const j = (y * sw + x) * 4; if ((d[j] * 299 + d[j + 1] * 587 + d[j + 2] * 114) / 1000 < T) k++; }
+    cnt[y] = k;
   }
-  let mn = 255, mx = 0;
-  for (let y = 0; y < sh; y++) { mn = Math.min(mn, prof[y]); mx = Math.max(mx, prof[y]); }
-  const ink = (y) => (mx - prof[y]) / Math.max(1, mx - mn);
-  const thr = 0.28;
+  const sm = new Float64Array(sh);
+  for (let y = 0; y < sh; y++) {
+    let a = 0, n = 0;
+    for (let k = -2; k <= 2; k++) { const yy = y + k; if (yy >= 0 && yy < sh) { a += cnt[yy]; n++; } }
+    sm[y] = a / n;
+  }
+  let mx = 0;
+  for (let y = 0; y < sh; y++) mx = Math.max(mx, sm[y]);
+  if (!mx) return [];
+  const thr = Math.max(2, mx * 0.10);
   const boxes = [];
   let start = -1;
-  for (let y = 0; y < sh; y++) {
-    const on = ink(y) > thr;
+  const top = Math.round(sh * 0.02), bot = Math.round(sh * 0.98);
+  for (let y = top; y < bot; y++) {
+    const on = sm[y] > thr;
     if (on && start < 0) start = y;
-    if (!on && start >= 0) { if (y - start >= 4) boxes.push([start, y]); start = -1; }
+    if (!on && start >= 0) { if (y - start >= 3) boxes.push([start, y]); start = -1; }
   }
-  if (start >= 0) boxes.push([start, sh]);
+  if (start >= 0) boxes.push([start, bot]);
   const merged = [];
   for (const b of boxes) {
     const last = merged[merged.length - 1];
-    if (last && b[0] - last[1] < 3) last[1] = b[1]; else merged.push([...b]);
+    if (last && b[0] - last[1] <= 2) last[1] = b[1]; else merged.push([...b]);
   }
   const k = H0 / sh;
-  return merged.map((b) => ({ y0: Math.round(b[0] * k), y1: Math.round(b[1] * k) }));
+  return merged.filter((b) => (b[1] - b[0]) * k > 6).map((b) => ({ y0: Math.max(0, Math.round(b[0] * k) - 2), y1: Math.min(H0, Math.round(b[1] * k) + 2) }));
 }
 
 function lineStore() {
