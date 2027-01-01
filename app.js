@@ -6,7 +6,7 @@ const LS_DONE = 'kawkab.done.v1';
 const LS_VIEW = 'kawkab.view.v1';
 
 const el = (id) => document.getElementById(id);
-const state = { hadiths: null, th: null, src: 'm', q: '', i: 0, zoom: 1, rot: 0, night: false, bright: 100, contrast: 100, mode: 'asl', marks: [], done: [], leaves: 0, index: [], buf: null, key: null, cache: new Map(), draft: null };
+const state = { hadiths: null, th: null, src: 'n', q: '', i: 0, zoom: 1, rot: 0, night: false, bright: 100, contrast: 100, mode: 'asl', marks: [], done: [], leaves: 0, index: [], buf: null, key: null, cache: new Map(), draft: null };
 
 function b64uToBytes(s) {
   s = s.replace(/-/g, '+').replace(/_/g, '/');
@@ -308,6 +308,7 @@ async function boot() {
   try {
     state.key = await importKey(k);
     await loadData();
+    try { state.src = el('src').value || 'n'; } catch (e) {}
     await readIndex();
   } catch (err) {
     el('lockmsg').textContent = 'تعذّر فتح المحتوى. تأكد أن اللنك كامل، أو أن الملفات نُقلت كاملة.';
