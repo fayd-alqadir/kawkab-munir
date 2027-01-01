@@ -6,7 +6,7 @@ const LS_DONE = 'kawkab.done.v1';
 const LS_VIEW = 'kawkab.view.v1';
 
 const el = (id) => document.getElementById(id);
-const state = { i: 0, zoom: 1, rot: 0, night: false, bright: 100, contrast: 100, mode: 'asl', marks: [], done: [], leaves: 0, index: [], buf: null, key: null, cache: new Map(), draft: null };
+const state = { hadiths: null, q: '', i: 0, zoom: 1, rot: 0, night: false, bright: 100, contrast: 100, mode: 'asl', marks: [], done: [], leaves: 0, index: [], buf: null, key: null, cache: new Map(), draft: null };
 
 function b64uToBytes(s) {
   s = s.replace(/-/g, '+').replace(/_/g, '/');
@@ -70,6 +70,35 @@ async function bytesAt(off, len) {
     written += take;
   }
   return out;
+}
+
+const normAr = (s) => (s || '').replace(/[\u064b-\u0652\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+
+async function loadHadiths() {
+  if (!state.meta.h_iv) return;
+  try {
+    const ct = new Uint8Array(await (await fetch('h.enc')).arrayBuffer());
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64uToBytes(state.meta.h_iv) }, state.key, ct);
+    const stream = new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const data = JSON.parse(await new Response(stream).text());
+    state.hadiths = data.h.map((r) => ({ n: r.n, m: r.m, v: r.v, k: normAr(r.m) }));
+  } catch (e) { state.hadiths = null; }
+}
+
+function search(q) {
+  const list = el('results'); list.innerHTML = '';
+  const info = el('qinfo');
+  if (!state.hadiths) { info.textContent = 'الفهرس غير محمّل.'; return; }
+  const k = normAr(q).trim();
+  if (k.length < 2) { info.textContent = `${FA(state.hadiths.length)} حديثًا في الفهرس. اكتب كلمتين على الأقل.`; return; }
+  const hits = [];
+  for (const h of state.hadiths) { if (h.k.includes(k)) { hits.push(h); if (hits.length >= 60) break; } }
+  info.textContent = hits.length ? `${FA(hits.length)} نتيجة` : 'لا نتيجة.';
+  for (const h of hits) {
+    const li = document.createElement('li');
+    li.innerHTML = `<b>${FA(h.n)}</b> ${h.m} <span class="vol">· ج ${h.v}</span>`;
+    list.appendChild(li);
+  }
 }
 
 async function readIndex() {
@@ -212,6 +241,7 @@ function wire() {
     persist(); closeForm(); renderList();
   };
   el('cancel').onclick = closeForm;
+  el('q').oninput = (e) => search(e.target.value);
   el('bright').value = String(state.bright);
   el('contrast').value = String(state.contrast);
   el('bright').oninput = (e) => { state.bright = Number(e.target.value); show(); saveView(); };
@@ -242,6 +272,8 @@ async function boot() {
   } catch (e) {}
   el('lock').hidden = true; el('app').hidden = false;
   wire(); show();
+  await loadHadiths();
+  el('qinfo').textContent = state.hadiths ? `${FA(state.hadiths.length)} حديثًا في الفهرس. اكتب كلمتين على الأقل.` : 'الفهرس غير متاح.';
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
