@@ -30,8 +30,8 @@
     <span id="progress" class="progress">تم: ٠/١٧٩</span>
   </header>
   <div class="modes">
-    <button data-mode="asl" type="button">الأصل</button>
-    <button data-mode="hasan" type="button" class="on">تحسين</button>
+    <button data-mode="asl" type="button" class="on">الأصل</button>
+    <button data-mode="hasan" type="button">تحسين</button>
     <button data-mode="ataba" type="button">عتبة</button>
     <button id="done" type="button">تمّت هذه الورقة</button>
     <label class="slider">سطوع <input id="bright" type="range" min="60" max="180" value="100"></label>
@@ -55,6 +55,10 @@
         </div>
       </div>
       <p id="idle" class="hint">اضغط على موضع في الصورة، ثم اكتب الجملة الصح. تُحفظ الملاحظة مربوطة بموضعها.</p>
+      <h3>بحث في أحاديث الكتاب</h3>
+      <input id="q" type="search" placeholder="اكتب كلمة من طرف الحديث" autocomplete="off">
+      <p id="qinfo" class="hint"></p>
+      <ol id="results" class="results"></ol>
       <h3 id="listH">ملاحظات هذه اللقطة (٠)</h3>
       <ol id="list"></ol>
     </aside>
